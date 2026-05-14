@@ -32,11 +32,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
   static const double _minFontSize = 16;
   static const double _maxFontSize = 96;
   static const double _defaultFontSize = 36;
+  static const double _minConvergenceOffset = -60.0;
+  static const double _maxConvergenceOffset = 60.0;
 
   Calibration? _calibration;
   int _wordIndex = 0;
   int _wpm = _defaultWpm;
   double _fontSizeSp = _defaultFontSize;
+  double _convergenceOffset = 0.0;
   Timer? _timer;
   bool _loaded = false;
 
@@ -58,6 +61,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     final c = await loadCalibration();
     final wpm = await loadWpm(_defaultWpm);
     final fontSize = await loadFontSize(_defaultFontSize);
+    final convergenceOffset = await loadConvergenceOffset();
     final start = (widget.startWordIndex).clamp(0, widget.passage.words.length - 1);
     if (mounted) {
       setState(() {
@@ -65,6 +69,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
         _wordIndex = start;
         _wpm = wpm.clamp(_minWpm, _maxWpm);
         _fontSizeSp = fontSize.clamp(_minFontSize, _maxFontSize);
+        _convergenceOffset = convergenceOffset.clamp(_minConvergenceOffset, _maxConvergenceOffset);
         _loaded = true;
       });
       _scheduleNext();
@@ -82,6 +87,76 @@ class _ReaderScreenState extends State<ReaderScreen> {
         if (_wordIndex < _words.length) _scheduleNext();
       });
     });
+  }
+
+  String get _convergenceOffsetLabel {
+    final px = _convergenceOffset.round();
+    if (px == 0) return 'Vergence: 0 px';
+    final sign = px > 0 ? '+' : '';
+    final dir = px > 0 ? 'diverge' : 'converge';
+    return 'Vergence: $sign$px px ($dir)';
+  }
+
+  Widget _buildEyeLayer(
+    String word,
+    List<Color> colors,
+    int anchorIdx,
+    TextStyle textStyle,
+    Color visibleColor,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.max,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: RichText(
+              textAlign: TextAlign.right,
+              text: TextSpan(
+                style: textStyle,
+                children: [
+                  for (var i = 0; i < anchorIdx; i++)
+                    TextSpan(
+                      text: word[i],
+                      style: TextStyle(
+                        color: colors[i] == visibleColor ? colors[i] : Colors.transparent,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        // Invisible anchor placeholder keeps the layout identical to the visible anchor.
+        RichText(
+          text: TextSpan(
+            style: textStyle.copyWith(color: Colors.transparent),
+            text: word[anchorIdx],
+          ),
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: RichText(
+              textAlign: TextAlign.left,
+              text: TextSpan(
+                style: textStyle,
+                children: [
+                  for (var i = anchorIdx + 1; i < word.length; i++)
+                    TextSpan(
+                      text: word[i],
+                      style: TextStyle(
+                        color: colors[i] == visibleColor ? colors[i] : Colors.transparent,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   void _setWpm(int wpm) {
@@ -163,49 +238,23 @@ class _ReaderScreenState extends State<ReaderScreen> {
           children: [
             Expanded(
               child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.max,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: RichText(
-                          textAlign: TextAlign.right,
-                          text: TextSpan(
-                            style: textStyle,
-                            children: [
-                              for (var i = 0; i < anchorIdx; i++)
-                                TextSpan(
-                                  text: word[i],
-                                  style: TextStyle(color: colors[i]),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    Transform.translate(
+                      offset: Offset(-_convergenceOffset / 2, 0),
+                      child: _buildEyeLayer(word, colors, anchorIdx, textStyle, cal.leftColor),
                     ),
-                    RichText(
-                      text: TextSpan(
-                        style: textStyle.copyWith(color: colors[anchorIdx]),
-                        text: word[anchorIdx],
-                      ),
+                    Transform.translate(
+                      offset: Offset(_convergenceOffset / 2, 0),
+                      child: _buildEyeLayer(word, colors, anchorIdx, textStyle, cal.rightColor),
                     ),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: RichText(
-                          textAlign: TextAlign.left,
-                          text: TextSpan(
-                            style: textStyle,
-                            children: [
-                              for (var i = anchorIdx + 1; i < word.length; i++)
-                                TextSpan(
-                                  text: word[i],
-                                  style: TextStyle(color: colors[i]),
-                                ),
-                            ],
-                          ),
+                    Align(
+                      alignment: Alignment.center,
+                      child: RichText(
+                        text: TextSpan(
+                          style: textStyle.copyWith(color: colors[anchorIdx]),
+                          text: word[anchorIdx],
                         ),
                       ),
                     ),
@@ -246,6 +295,21 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       final size = v.clamp(_minFontSize, _maxFontSize);
                       setState(() => _fontSizeSp = size);
                       saveFontSize(size);
+                    },
+                  ),
+                  Text(
+                    _convergenceOffsetLabel,
+                    style: t.textTheme.bodySmall?.copyWith(
+                      color: contrastColor.withOpacity(0.8),
+                    ),
+                  ),
+                  Slider(
+                    value: _convergenceOffset.clamp(_minConvergenceOffset, _maxConvergenceOffset),
+                    min: _minConvergenceOffset,
+                    max: _maxConvergenceOffset,
+                    onChanged: (v) {
+                      setState(() => _convergenceOffset = v);
+                      saveConvergenceOffset(v);
                     },
                   ),
                 ],
