@@ -103,6 +103,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     int anchorIdx,
     TextStyle textStyle,
     Color visibleColor,
+    Color anchorColor,
   ) {
     return Row(
       mainAxisSize: MainAxisSize.max,
@@ -128,10 +129,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ),
           ),
         ),
-        // Invisible anchor placeholder keeps the layout identical to the visible anchor.
         RichText(
           text: TextSpan(
-            style: textStyle.copyWith(color: Colors.transparent),
+            style: textStyle.copyWith(color: anchorColor),
             text: word[anchorIdx],
           ),
         ),
@@ -243,20 +243,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   children: [
                     Transform.translate(
                       offset: Offset(-_convergenceOffset / 2, 0),
-                      child: _buildEyeLayer(word, colors, anchorIdx, textStyle, cal.leftColor),
+                      child: _buildEyeLayer(word, colors, anchorIdx, textStyle, cal.leftColor, colors[anchorIdx]),
                     ),
                     Transform.translate(
                       offset: Offset(_convergenceOffset / 2, 0),
-                      child: _buildEyeLayer(word, colors, anchorIdx, textStyle, cal.rightColor),
-                    ),
-                    Align(
-                      alignment: Alignment.center,
-                      child: RichText(
-                        text: TextSpan(
-                          style: textStyle.copyWith(color: colors[anchorIdx]),
-                          text: word[anchorIdx],
-                        ),
-                      ),
+                      child: _buildEyeLayer(word, colors, anchorIdx, textStyle, cal.rightColor, colors[anchorIdx]),
                     ),
                   ],
                 ),
